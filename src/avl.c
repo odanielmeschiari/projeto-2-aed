@@ -1,24 +1,27 @@
+#include "avl.h"
+#include "lista.h"
+
+#include <ctype.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <ctype.h>
 
-#include "avl.h"
-#include "lista.h"
-
-typedef struct node{
+typedef struct node {
 	char *chave;
 	int altura;
 	LISTA *lista;
 	struct node *esq;
 	struct node *dir;
-}NODE;
+} NODE;
 
-struct avl{
+struct avl {
 	char *criterio;
 	NODE *raiz;
 };
+
+// metricas de desempenho, zeradas em avl_reset_metricas
+static long long metric_comparacoes, metric_rotacoes;
 
 // funcoes estaticas
 
@@ -67,6 +70,7 @@ static bool eh_numero(const char *texto, double *saida) {
 }
 
 static int comparar_chaves(const char *a, const char *b) {
+	metric_comparacoes++;
 	double num_a = 0.0, num_b = 0.0;
 	if (eh_numero(a, &num_a) && eh_numero(b, &num_b)) {
 		if (num_a < num_b) return -1;
@@ -79,7 +83,7 @@ static int comparar_chaves(const char *a, const char *b) {
 	return 0;
 }
 
-static void node_apagar(NODE **x){
+static void node_apagar(NODE **x) {
 	if (x == NULL || *x == NULL) return;
 	node_apagar(&(*x)->esq);
 	node_apagar(&(*x)->dir);
@@ -94,22 +98,23 @@ static int num_nodes(NODE *x) {
 	return 1 + num_nodes(x->esq) + num_nodes(x->dir);
 }
 
-static int max(int a, int b){
+static int max(int a, int b) {
 	return (a > b) ? a : b;
 }
 
-static int get_alt(NODE *raiz){
+static int get_alt(NODE *raiz) {
 	if (raiz == NULL) return -1;
 	return raiz->altura;
 }
 
-static int get_fb(NODE *n){
+static int get_fb(NODE *n) {
 	if (n == NULL) return 0;
 	return get_alt(n->esq) - get_alt(n->dir);
 }
 
-static NODE *rotacao_direita(NODE *raiz){
+static NODE *rotacao_direita(NODE *raiz) {
 	if (raiz == NULL) return NULL;
+	metric_rotacoes++;
 	NODE *A = raiz;
 	NODE *B = raiz->esq;
 	NODE *T = B->dir;
@@ -123,8 +128,9 @@ static NODE *rotacao_direita(NODE *raiz){
 	return B;
 }
 
-static NODE *rotacao_esquerda(NODE *raiz){
+static NODE *rotacao_esquerda(NODE *raiz) {
 	if (raiz == NULL) return NULL;
+	metric_rotacoes++;
 	NODE *A = raiz;
 	NODE *B = raiz->dir;
 	NODE *T = B->esq;
@@ -228,17 +234,17 @@ static NODE *node_carregar(FILE *f) {
 
 // funcoes da interface principal
 
-AVL *avl_criar(const char *criterio){
+AVL *avl_criar(const char *criterio) {
 	if (criterio == NULL) return NULL;
 	AVL *nova = (AVL *)malloc(sizeof(AVL));
-	if (nova != NULL){
+	if (nova != NULL) {
 		nova->criterio = duplicar_str(criterio);
 		nova->raiz = NULL;
 	}
 	return nova;
 }
 
-void avl_apagar(AVL **x){
+void avl_apagar(AVL **x) {
 	if (x == NULL || *x == NULL) return;
 	node_apagar(&(*x)->raiz);
 	free((*x)->criterio);
@@ -253,7 +259,7 @@ bool avl_inserir(AVL *x, const char *chave, long long offset) {
 	return ok;
 }
 
-LISTA *avl_busca(AVL *x, const char *chave){
+LISTA *avl_busca(AVL *x, const char *chave) {
 	if (x == NULL || chave == NULL) return NULL;
 	NODE *caminhante = x->raiz;
 	while (caminhante != NULL) {
@@ -269,13 +275,26 @@ LISTA *avl_busca(AVL *x, const char *chave){
 	return NULL;
 }
 
-int avl_altura(AVL *x){
+int avl_altura(AVL *x) {
 	if (x == NULL) return -1;
 	return get_alt(x->raiz);
 }
 
-int avl_num_chaves(AVL *x){
+int avl_num_chaves(AVL *x) {
+	if (x == NULL) return -1;
 	return num_nodes(x->raiz);
+}
+
+long long avl_comparacoes(void) {
+	return metric_comparacoes;
+}
+
+long long avl_rotacoes(void) {
+	return metric_rotacoes;
+}
+
+void avl_reset_metricas(void) {
+	metric_comparacoes = metric_rotacoes = 0;
 }
 
 bool avl_salvar_indice(AVL *x, FILE *f) {

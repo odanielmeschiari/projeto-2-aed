@@ -1,6 +1,8 @@
 #ifndef CONSULTA_H
 #define CONSULTA_H
 
+#include <stddef.h>
+
 typedef struct consulta CONSULTA;
 
 CONSULTA *consulta_criar(const char *linha, const char *cabecalho);

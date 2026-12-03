@@ -55,6 +55,34 @@ int arvore_num_chaves(const char *tipo, void *x) {
 	else return -1;
 }
 
+long long arvore_comparacoes(const char *tipo) {
+	if (tipo == NULL) return 0;
+	if (!strcmp(tipo, "abb")) return abb_comparacoes();
+	else if (!strcmp(tipo, "avl")) return avl_comparacoes();
+	else if (!strcmp(tipo, "rubro_negra")) return rn_comparacoes();
+	else return 0;
+}
+
+long long arvore_rotacoes(const char *tipo) {
+	if (tipo == NULL) return 0;
+	if (!strcmp(tipo, "avl")) return avl_rotacoes();
+	else if (!strcmp(tipo, "rubro_negra")) return rn_rotacoes();
+	else return 0;
+}
+
+long long arvore_recores(const char *tipo) {
+	if (tipo == NULL) return 0;
+	if (!strcmp(tipo, "rubro_negra")) return rn_recores();
+	else return 0;
+}
+
+void arvore_reset_metricas(const char *tipo) {
+	if (tipo == NULL) return;
+	if (!strcmp(tipo, "abb")) abb_reset_metricas();
+	else if (!strcmp(tipo, "avl")) avl_reset_metricas();
+	else if (!strcmp(tipo, "rubro_negra")) rn_reset_metricas();
+}
+
 bool arvore_salvar_indice(const char *tipo, void *x, FILE *f) {
 	if (tipo == NULL || x == NULL || f == NULL) return false;
 	if (!strcmp(tipo, "abb")) return abb_salvar_indice((ABB *)x, f);

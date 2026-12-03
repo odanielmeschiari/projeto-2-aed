@@ -23,6 +23,11 @@ struct rn {
 	NODE *raiz;
 };
 
+// metricas de desempenho, zeradas em rn_reset_metricas
+static long long metric_comparacoes, metric_rotacoes, metric_recores;
+
+// funcoes estaticas
+
 static char *duplicar_str(const char *s) {
 	if (s == NULL) return NULL;
 	size_t tam = strlen(s) + 1;
@@ -68,6 +73,7 @@ static bool eh_numero(const char *texto, double *saida) {
 }
 
 static int comparar_chaves(const char *a, const char *b) {
+	metric_comparacoes++;
 	double num_a = 0.0, num_b = 0.0;
 	if (eh_numero(a, &num_a) && eh_numero(b, &num_b)) {
 		if (num_a < num_b) return -1;
@@ -97,6 +103,7 @@ static bool vermelho(NODE *x) {
 
 static NODE *rotacao_direita(NODE *x) {
 	if (x == NULL || x->esq == NULL) return NULL;
+	metric_rotacoes++;
 	NODE *A = x;
 	NODE *B = x->esq;
 	NODE *T = x->esq->dir;
@@ -111,6 +118,7 @@ static NODE *rotacao_direita(NODE *x) {
 
 static NODE *rotacao_esquerda(NODE *x) {
 	if (x == NULL || x->dir == NULL) return NULL;
+	metric_rotacoes++;
 	NODE *A = x;
 	NODE *B = x->dir;
 	NODE *T = x->dir->esq;
@@ -125,6 +133,7 @@ static NODE *rotacao_esquerda(NODE *x) {
 
 static void inverter_cores(NODE *h) {
 	if (h == NULL) return;
+	metric_recores += 1 + (h->esq != NULL) + (h->dir != NULL);
 	h->cor = !h->cor;
 	if (h->esq != NULL) h->esq->cor = !h->esq->cor;
 	if (h->dir != NULL) h->dir->cor = !h->dir->cor;
@@ -232,6 +241,8 @@ static NODE *node_carregar(FILE *f) {
 	return novo;
 }
 
+// funcoes da interface principal
+
 RN *rn_criar(const char *criterio) {
 	if (criterio == NULL) return NULL;
 	RN *nova = (RN *)malloc(sizeof(RN));
@@ -286,6 +297,22 @@ int rn_altura(RN *x) {
 int rn_num_chaves(RN *x) {
 	if (x == NULL) return -1;
 	return num_nodes(x->raiz);
+}
+
+long long rn_comparacoes(void) {
+	return metric_comparacoes;
+}
+
+long long rn_rotacoes(void) {
+	return metric_rotacoes;
+}
+
+long long rn_recores(void) {
+	return metric_recores;
+}
+
+void rn_reset_metricas(void) {
+	metric_comparacoes = metric_rotacoes = metric_recores = 0;
 }
 
 bool rn_salvar_indice(RN *x, FILE *f) {

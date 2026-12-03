@@ -19,6 +19,9 @@ struct abb {
 	NODE *raiz;
 };
 
+// metrica de desempenho, zerada em abb_reset_metricas
+static long long metric_comparacoes;
+
 // funcoes estaticas
 
 static char *duplicar_str(const char *s) {
@@ -46,6 +49,7 @@ static bool eh_numero(const char *texto, double *saida) {
 }
 
 static int comparar_chaves(const char *a, const char *b) {
+	metric_comparacoes++;
 	double num_a = 0.0, num_b = 0.0;
 	if (eh_numero(a, &num_a) && eh_numero(b, &num_b)) {
 		if (num_a < num_b) return -1;
@@ -231,6 +235,14 @@ int abb_altura(ABB *x) {
 int abb_num_chaves(ABB *x) {
 	if (x == NULL) return -1;
 	return num_nodes(x->raiz);
+}
+
+long long abb_comparacoes(void) {
+	return metric_comparacoes;
+}
+
+void abb_reset_metricas(void) {
+	metric_comparacoes = 0;
 }
 
 bool abb_salvar_indice(ABB *x, FILE *f) {
