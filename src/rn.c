@@ -101,6 +101,13 @@ static bool vermelho(NODE *x) {
 	return (x->cor == VERMELHO);
 }
 
+static void alterar_cor(NODE *x, int cor) {
+	if (x != NULL && x->cor != cor) {
+		x->cor = cor;
+		metric_recores++;
+	}
+}
+
 static NODE *rotacao_direita(NODE *x) {
 	if (x == NULL || x->esq == NULL) return NULL;
 	metric_rotacoes++;
@@ -111,8 +118,8 @@ static NODE *rotacao_direita(NODE *x) {
 	B->dir = A;
 	A->esq = T;
 
-	B->cor = A->cor;
-	A->cor = VERMELHO;
+	alterar_cor(B, A->cor);
+	alterar_cor(A, VERMELHO);
 	return B;
 }
 
@@ -126,17 +133,16 @@ static NODE *rotacao_esquerda(NODE *x) {
 	B->esq = A;
 	A->dir = T;
 
-	B->cor = A->cor;
-	A->cor = VERMELHO;
+	alterar_cor(B, A->cor);
+	alterar_cor(A, VERMELHO);
 	return B;
 }
 
 static void inverter_cores(NODE *h) {
 	if (h == NULL) return;
-	metric_recores += 1 + (h->esq != NULL) + (h->dir != NULL);
-	h->cor = !h->cor;
-	if (h->esq != NULL) h->esq->cor = !h->esq->cor;
-	if (h->dir != NULL) h->dir->cor = !h->dir->cor;
+	alterar_cor(h, !h->cor);
+	if (h->esq != NULL) alterar_cor(h->esq, !h->esq->cor);
+	if (h->dir != NULL) alterar_cor(h->dir, !h->dir->cor);
 }
 
 static NODE *node_inserir(NODE *raiz, const char *chave, long long offset, bool *ok) {
@@ -206,7 +212,8 @@ static NODE *node_carregar(FILE *f) {
 
 	c = fgetc(f);
 	if (c == 'N') {
-		if (fscanf(f, "ULL}") != 0) return NULL;
+		if (fgetc(f) != 'U' || fgetc(f) != 'L' ||
+		    fgetc(f) != 'L' || fgetc(f) != '}') return NULL;
 		return NULL;
 	}
 	if (c != '[') return NULL;
@@ -269,7 +276,7 @@ bool rn_inserir(RN *x, const char *chave, long long offset) {
 	if (x == NULL || chave == NULL || offset < 0) return false;
 	bool ok = true;
 	x->raiz = node_inserir(x->raiz, chave, offset, &ok);
-	if (x->raiz != NULL) x->raiz->cor = PRETO;
+	alterar_cor(x->raiz, PRETO);
 	return ok;
 }
 

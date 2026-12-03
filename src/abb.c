@@ -126,7 +126,8 @@ static NODE *node_carregar(FILE *f) {
 
 	c = fgetc(f);
 	if (c == 'N') {
-		if (fscanf(f, "ULL}") != 0) return NULL;
+		if (fgetc(f) != 'U' || fgetc(f) != 'L' ||
+		    fgetc(f) != 'L' || fgetc(f) != '}') return NULL;
 		return NULL;
 	}
 	if (c != '[') return NULL;

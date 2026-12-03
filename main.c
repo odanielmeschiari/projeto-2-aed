@@ -222,8 +222,10 @@ static int carregar_indice(const char *caminho, const char *input, Indice *idx) 
     long long mtime_salvo = -1;
     struct stat st;
 
-    // linha DATA (so confere o formato)
-    if (!fgets(linha, sizeof linha, f) || sscanf(linha, "DATA=%2047s", arquivo) != 1) {
+    // linha DATA (confere também se o índice é deste caminho de entrada)
+    if (!fgets(linha, sizeof linha, f) ||
+        sscanf(linha, "DATA=%2047[^\r\n]", arquivo) != 1 ||
+        strcmp(arquivo, input) != 0) {
         fprintf(stderr, "Índice inválido\n");
         fclose(f);
         return 0;
@@ -263,6 +265,14 @@ static int carregar_indice(const char *caminho, const char *input, Indice *idx) 
 
     idx->tipo = strdup(tipo);
     idx->chave = strdup(chave);
+    if (!idx->tipo || !idx->chave) {
+        fclose(f);
+        free(idx->tipo);
+        free(idx->chave);
+        idx->tipo = NULL;
+        idx->chave = NULL;
+        return 0;
+    }
     // o restante do arquivo e a propria arvore
     idx->arvore = arvore_recuperar_indice(tipo, f);
     fclose(f);
@@ -286,7 +296,7 @@ static void liberar_indices(Indice *indices, int n) {
 }
 
 // processa o arquivo de consulta e junta os offsets encontrados
-static void executar_consultas(FILE *q, const char *header, Indice *indices, int ni, OFFSETS *offsets, long long *chaves_consultadas, long long *casados) {
+static int executar_consultas(FILE *q, const char *header, Indice *indices, int ni, OFFSETS *offsets, long long *chaves_consultadas, long long *casados) {
     char *linha = NULL;
     size_t cap = 0;
 
@@ -298,10 +308,12 @@ static void executar_consultas(FILE *q, const char *header, Indice *indices, int
 
         (*chaves_consultadas)++;
 
+        int indice_encontrado = 0;
         for (int i = 0; i < ni; i++) {
             // so usa indice cuja chave e a mesma do campo consultado
             if (strcmp(indices[i].chave, consulta_get_campo(c)) != 0)
                 continue;
+            indice_encontrado = 1;
 
             LISTA *resultado = arvore_busca(indices[i].tipo, indices[i].arvore,
                                             consulta_get_valor(c));
@@ -311,33 +323,53 @@ static void executar_consultas(FILE *q, const char *header, Indice *indices, int
                     long long off = lista_get_offset(resultado, k);
                     (*casados)++;
                     // evita escrever o mesmo registro duas vezes
-                    if (!offsets_contem(offsets, off))
-                        offsets_adicionar(offsets, off);
+                    if (!offsets_contem(offsets, off) &&
+                        !offsets_adicionar(offsets, off)) {
+                        consulta_apagar(&c);
+                        free(linha);
+                        return 0;
+                    }
                 }
             }
             // para no primeiro indice que serve
             break;
         }
 
+        if (!indice_encontrado) {
+            fprintf(stderr, "Nenhum índice fornecido para a coluna '%s'\n",
+                    consulta_get_campo(c));
+            consulta_apagar(&c);
+            free(linha);
+            return -1;
+        }
+
         consulta_apagar(&c);
     }
 
     free(linha);
+    return 1;
 }
 
 // busca cada registro pelo offset e grava na saida, devolve tempo de escrita
-static double gravar_registros(FILE *data, FILE *out, const OFFSETS *offsets) {
+static double gravar_registros(FILE *data, FILE *out, const OFFSETS *offsets,
+                               double *fetch_ms) {
     double write_ms = 0.0;
+    *fetch_ms = 0.0;
 
     for (size_t i = 0; i < offsets->n; i++) {
         // pula direto para a linha no arquivo de dados
-        if (fseeko(data, (off_t)offsets->dados[i], SEEK_SET))
+        clock_t fetch_ini = clock();
+        if (fseeko(data, (off_t)offsets->dados[i], SEEK_SET)) {
+            *fetch_ms += ms(fetch_ini, clock());
             continue;
+        }
 
         char *linha = NULL;
         size_t cap = 0;
 
-        if (getline(&linha, &cap, data) >= 0) {
+        int leu = getline(&linha, &cap, data) >= 0;
+        *fetch_ms += ms(fetch_ini, clock());
+        if (leu) {
             clock_t w0 = clock();
             fwrite(linha, 1, strlen(linha), out);
             // garante quebra de linha na ultima linha do arquivo
@@ -369,6 +401,12 @@ static int modo_busca(int argc, char **argv, const char *input, FILE *data, cons
 
     const char **caminhos = calloc(ni, sizeof(char *));
     Indice *indices = calloc(ni, sizeof(Indice));
+    if (!caminhos || !indices) {
+        free(caminhos);
+        free(indices);
+        fprintf(stderr, "Falha ao alocar memória para carregar índices\n");
+        return 1;
+    }
     coletar_args(argc, argv, "--index", caminhos);
 
     // etapa 1: carga dos indices
@@ -405,19 +443,37 @@ static int modo_busca(int argc, char **argv, const char *input, FILE *data, cons
 
     // etapa 2: busca nas arvores
     clock_t search_ini = clock();
-    executar_consultas(q, header, indices, ni, &offsets,
-                       &chaves_consultadas, &casados);
+    int consulta_ok = executar_consultas(q, header, indices, ni, &offsets,
+                                         &chaves_consultadas, &casados);
+    if (consulta_ok != 1) {
+        if (consulta_ok == 0)
+            fprintf(stderr, "Falha ao alocar memória para os offsets encontrados\n");
+        free(offsets.dados);
+        fclose(q);
+        fclose(out);
+        liberar_indices(indices, ni);
+        return 1;
+    }
 
     // soma as comparacoes de todos os indices
     long long comparacoes = 0;
-    for (int i = 0; i < ni; i++)
-        comparacoes += arvore_comparacoes(indices[i].tipo);
+    for (int i = 0; i < ni; i++) {
+        int tipo_ja_contado = 0;
+        for (int j = 0; j < i; j++) {
+            if (strcmp(indices[i].tipo, indices[j].tipo) == 0) {
+                tipo_ja_contado = 1;
+                break;
+            }
+        }
+        // Os contadores atuais pertencem ao tipo da árvore, não à instância.
+        if (!tipo_ja_contado)
+            comparacoes += arvore_comparacoes(indices[i].tipo);
+    }
     clock_t search_fim = clock();
 
     // etapa 3: leitura dos registros e escrita na saida
-    clock_t fetch_ini = clock();
-    double write_ms = gravar_registros(data, out, &offsets);
-    clock_t fetch_fim = clock();
+    double tempo_leitura_ms = 0.0;
+    double write_ms = gravar_registros(data, out, &offsets, &tempo_leitura_ms);
 
     fclose(out);
     clock_t total_fim = clock();
@@ -435,7 +491,7 @@ static int modo_busca(int argc, char **argv, const char *input, FILE *data, cons
            "TOTAL_MS=%.3f\n",
            ni, chaves_consultadas, comparacoes, casados, offsets.n,
            ms(load_ini, load_fim), ms(search_ini, search_fim),
-           ms(fetch_ini, fetch_fim), write_ms, ms(load_ini, total_fim));
+           tempo_leitura_ms, write_ms, ms(load_ini, total_fim));
 
     free(offsets.dados);
     fclose(q);
