@@ -206,7 +206,7 @@ static NODE *node_carregar(FILE *f) {
 
 	c = fgetc(f);
 	if (c == 'N') {
-		fscanf(f, "ULL}");
+		if (fscanf(f, "ULL}") != 0) return NULL;
 		return NULL;
 	}
 	if (c != '[') return NULL;
@@ -351,7 +351,10 @@ RN *rn_recuperar_indice(FILE *f) {
 	if (nova == NULL) return NULL;
 
 	nova->raiz = node_carregar(f);
-	fgets(linha, sizeof(linha), f);
+	if (fgets(linha, sizeof(linha), f) == NULL) {
+		rn_apagar(&nova);
+		return NULL;
+	}
 
 	return nova;
 }
