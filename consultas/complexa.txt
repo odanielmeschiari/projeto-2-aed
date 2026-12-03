@@ -1,0 +1,5 @@
+KEY|year|2020
+KEY|threat_category|MONITOR
+KEY|year|999999
+KEY|threat_category|DOES_NOT_EXIST
+KEY|threat_category|MONITOR
