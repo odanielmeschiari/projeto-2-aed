@@ -17,7 +17,7 @@ static double ms(clock_t inicio, clock_t fim) {
 
 // devolve o valor que vem depois da primeira ocorrencia do argumento
 static const char *obter_arg(int argc, char **argv, const char *nome) {
-    for (int i = 2; i + 1 < argc; i++) {
+    for (int i = 1; i + 1 < argc; i++) {
         if (!strcmp(argv[i], nome))
             return argv[i + 1];
     }
@@ -27,7 +27,7 @@ static const char *obter_arg(int argc, char **argv, const char *nome) {
 // conta quantas vezes o argumento aparece (para --index repetido)
 static int contar_args(int argc, char **argv, const char *nome) {
     int total = 0;
-    for (int i = 2; i + 1 < argc; i++) {
+    for (int i = 1; i + 1 < argc; i++) {
         if (!strcmp(argv[i], nome))
             total++;
     }
@@ -37,7 +37,7 @@ static int contar_args(int argc, char **argv, const char *nome) {
 // guarda o valor de cada ocorrencia do argumento no vetor destino
 static void coletar_args(int argc, char **argv, const char *nome, const char **destino) {
     int j = 0;
-    for (int i = 2; i + 1 < argc; i++) {
+    for (int i = 1; i + 1 < argc; i++) {
         if (!strcmp(argv[i], nome))
             destino[j++] = argv[i + 1];
     }
@@ -393,7 +393,7 @@ static int modo_busca(int argc, char **argv, const char *input, FILE *data, cons
         return 1;
     }
     // saida comeca com o mesmo cabecalho do csv original
-    fputs(header, out);
+    fprintf(out, "%s\n", header);
 
     OFFSETS offsets = {0};
     long long chaves_consultadas = 0;
